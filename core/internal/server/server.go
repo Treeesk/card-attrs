@@ -75,20 +75,22 @@ func (s *Server) ready() (*view, error) {
 func (s *Server) LoadSnapshot(context.Context, *pb.LoadSnapshotRequest) (*pb.LoadSnapshotResponse, error) {
 	s.writer.Lock()
 	defer s.writer.Unlock()
-	if s.current.Load() == nil {
+	v := s.current.Load()
+	if v == nil {
 		return nil, status.Error(codes.FailedPrecondition, "catalog not initialized")
 	}
-	found, err := s.disk.HasSnapshot()
-	if found {
-		// До этапа 3 нельзя молча заменить сохранённые данные бутстрапом.
-		return nil, status.Error(codes.Unimplemented, "restoring committed snapshots requires stage 3")
+	if v.base != nil {
+		return nil, status.Error(codes.FailedPrecondition, "dataset already loaded")
 	}
-	resp := &pb.LoadSnapshotResponse{
-		Result:   pb.LoadResult_LOAD_RESULT_NONE,
-		Attempts: []*pb.LoadAttempt{{Result: pb.AttemptResult_ATTEMPT_RESULT_MISSING}},
+	base, resp := s.disk.Load(v.keys, v.hash)
+	if base == nil {
+		return resp, nil
 	}
-	if err != nil {
-		resp.Error = err.Error()
+	next := *v
+	next.base, next.offsets, next.swaps = base, maps.Clone(resp.Offsets), 1
+	next.snapshotVersion, next.snapshotMS = resp.Version, resp.CreatedUnixMs
+	if !s.current.CompareAndSwap(v, &next) {
+		return nil, status.Error(codes.FailedPrecondition, "dataset already loaded")
 	}
 	return resp, nil
 }

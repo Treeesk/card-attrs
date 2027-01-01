@@ -1,11 +1,10 @@
-// Package snapshot записывает версии снапшотов и их манифесты.
+// Package snapshot записывает и восстанавливает версии снапшотов.
 package snapshot
 
 import (
 	"bufio"
 	"encoding/binary"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"hash"
 	"hash/crc32"
@@ -44,7 +43,7 @@ type Disk struct {
 type manifest struct {
 	Version      int64           `json:"version"`
 	SchemaHash   string          `json:"schema_hash"`
-	CreatedAt    string          `json:"created_at"`
+	CreatedAt    time.Time       `json:"created_at"`
 	KafkaOffsets map[int32]int64 `json:"kafka_offsets"`
 	Files        []partitionFile `json:"files"`
 }
@@ -90,7 +89,7 @@ func (d Disk) Write(base Rows, schemaHash string, offsets map[int32]int64, nowMS
 	m := manifest{
 		Version:      version,
 		SchemaHash:   schemaHash,
-		CreatedAt:    time.UnixMilli(nowMS).UTC().Truncate(time.Second).Format(time.RFC3339),
+		CreatedAt:    time.UnixMilli(nowMS).UTC().Truncate(time.Second),
 		KafkaOffsets: offsets,
 		Files:        files,
 	}
@@ -110,24 +109,6 @@ func (d Disk) Write(base Rows, schemaHash string, offsets map[int32]int64, nowMS
 
 func (d Disk) path(version int64) string {
 	return filepath.Join(d.Dir, strconv.FormatInt(version, 10))
-}
-
-// HasSnapshot сообщает, есть ли версия с манифестом, без загрузки её данных.
-func (d Disk) HasSnapshot() (bool, error) {
-	_, versions, err := d.versions()
-	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	for _, v := range versions {
-		found, err := hasManifest(d.path(v))
-		if found || err != nil {
-			return found, err
-		}
-	}
-	return false, nil
 }
 
 func (d Disk) nextVersion() (int64, []int64, error) {

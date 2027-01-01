@@ -43,7 +43,7 @@ func TestWriteManifestAndPartitions(t *testing.T) {
 	if err := json.Unmarshal(readFile(t, path, manifestName), &m); err != nil {
 		t.Fatal(err)
 	}
-	if m.Version != version || m.SchemaHash != hash || m.CreatedAt != "2026-01-15T10:41:08Z" ||
+	if m.Version != version || m.SchemaHash != hash || m.CreatedAt.UnixMilli() != 1768473668000 ||
 		!maps.Equal(m.KafkaOffsets, offsets) || len(m.Files) != d.Partitions {
 		t.Fatalf("manifest = %+v", m)
 	}
@@ -143,25 +143,6 @@ func TestFailedWritePreservesPreviousVersion(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(d.Dir, "2", manifestName)); !os.IsNotExist(err) {
 		t.Fatalf("failed write left a committed version: %v", err)
-	}
-}
-
-func TestHasSnapshot(t *testing.T) {
-	d := Disk{Dir: filepath.Join(t.TempDir(), "snapshots"), Partitions: 2, Keep: 1}
-	if ok, err := d.HasSnapshot(); ok || err != nil {
-		t.Fatalf("absent directory: HasSnapshot() = (%t, %v), want (false, nil)", ok, err)
-	}
-	if err := os.MkdirAll(filepath.Join(d.Dir, "1"), 0o750); err != nil {
-		t.Fatal(err)
-	}
-	if ok, err := d.HasSnapshot(); ok || err != nil {
-		t.Fatalf("no manifest: HasSnapshot() = (%t, %v), want (false, nil)", ok, err)
-	}
-	if _, err := d.Write(testRows{}, "ef40a7b7", nil, 0); err != nil {
-		t.Fatal(err)
-	}
-	if ok, err := d.HasSnapshot(); !ok || err != nil {
-		t.Fatalf("committed version: HasSnapshot() = (%t, %v), want (true, nil)", ok, err)
 	}
 }
 

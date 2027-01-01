@@ -123,8 +123,18 @@ func TestOffsetsAndSnapshotMetadata(t *testing.T) {
 	if err != nil || !in.Loaded || in.SnapshotVersion != 1 || in.SnapshotUnixMs != now || !maps.Equal(in.Offsets, want) {
 		t.Fatalf("repeat init: %v, %v", in, err)
 	}
-	if _, err := s.LoadSnapshot(ctx, nil); status.Code(err) != codes.Unimplemented {
-		t.Fatalf("committed snapshot reported missing: %v", err)
+	fresh := New(s.disk)
+	if _, err := fresh.Init(ctx, catalog()); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := fresh.LoadSnapshot(ctx, nil)
+	if err != nil || snap.Result != pb.LoadResult_LOAD_RESULT_OK || !maps.Equal(snap.Offsets, want) {
+		t.Fatalf("restore offsets: %v, %v", snap, err)
+	}
+	clear(snap.Offsets)
+	st, err = fresh.Stats(ctx, nil)
+	if err != nil || !st.Ready || !maps.Equal(st.Offsets, want) || st.SnapshotUnixMs != now/1000*1000 {
+		t.Fatalf("restored stats: %v, %v", st, err)
 	}
 }
 
